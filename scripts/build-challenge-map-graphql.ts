@@ -6,6 +6,8 @@ import type {
   ChallengeMapGraphQLResponse,
   ChallengeMapQueryData
 } from '../types/challengeMap.ts';
+import { challengeMapQueryDataSchema } from '../util/curriculum/responseSchemas.ts';
+import { parseResponse } from '../util/parseResponse.ts';
 
 /**
  * Build challenge map from freeCodeCamp GraphQL Curriculum Database
@@ -98,7 +100,11 @@ async function fetchCurriculumData(): Promise<ChallengeMapQueryData> {
     );
   }
 
-  return result.data;
+  return parseResponse(
+    challengeMapQueryDataSchema,
+    result.data,
+    'Curriculum GraphQL'
+  );
 }
 
 /**

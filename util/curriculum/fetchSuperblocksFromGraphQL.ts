@@ -4,9 +4,11 @@ import {
   LEGACY_SUPERBLOCK_DASHED_NAMES,
   INTERVIEW_PREP_SUPERBLOCK_DASHED_NAMES
 } from './constants';
+import { superblocksQueryDataSchema } from './responseSchemas';
+import { parseResponse } from '../parseResponse';
 import type {
+  GraphQLResponse,
   Superblock,
-  SuperblocksGraphQLResponse,
   SuperblockWithTitle
 } from '../../types/curriculum';
 
@@ -95,9 +97,9 @@ async function requestSuperblocks(query: string): Promise<Superblock[]> {
     throw new Error(`Unexpected GraphQL content type: ${contentType}`);
   }
 
-  let result: SuperblocksGraphQLResponse;
+  let result: GraphQLResponse<unknown>;
   try {
-    result = (await response.json()) as SuperblocksGraphQLResponse;
+    result = (await response.json()) as GraphQLResponse<unknown>;
   } catch {
     throw new Error('Invalid JSON returned from curriculum GraphQL endpoint');
   }
@@ -106,7 +108,11 @@ async function requestSuperblocks(query: string): Promise<Superblock[]> {
     throw new Error(`GraphQL errors: ${JSON.stringify(result.errors)}`);
   }
 
-  return result?.data?.superblocks || [];
+  return parseResponse(
+    superblocksQueryDataSchema,
+    result?.data,
+    'Curriculum GraphQL'
+  ).superblocks;
 }
 
 export async function fetchSuperblocksFromGraphQL(): Promise<
@@ -116,10 +122,13 @@ export async function fetchSuperblocksFromGraphQL(): Promise<
     return superblocksCache;
   }
 
-  superblocksCache = removeLegacySuperblocks(
+  const superblocks = removeLegacySuperblocks(
     await requestSuperblocks(SUPERBLOCKS_QUERY)
   );
-  return superblocksCache;
+  // An empty list is cached only until the next request, so one bad
+  // response does not hide the certifications until the server restarts.
+  if (superblocks.length > 0) superblocksCache = superblocks;
+  return superblocks;
 }
 
 export async function fetchSuperblocksWithBlocksFromGraphQL(): Promise<
@@ -129,10 +138,11 @@ export async function fetchSuperblocksWithBlocksFromGraphQL(): Promise<
     return superblocksWithBlocksCache;
   }
 
-  superblocksWithBlocksCache = removeLegacySuperblocks(
+  const superblocks = removeLegacySuperblocks(
     await requestSuperblocks(SUPERBLOCKS_WITH_BLOCKS_QUERY)
   );
-  return superblocksWithBlocksCache;
+  if (superblocks.length > 0) superblocksWithBlocksCache = superblocks;
+  return superblocks;
 }
 
 /**
@@ -147,10 +157,9 @@ export async function fetchAllSuperblocksWithBlocksFromGraphQL(): Promise<
     return allSuperblocksWithBlocksCache;
   }
 
-  allSuperblocksWithBlocksCache = await requestSuperblocks(
-    SUPERBLOCKS_WITH_BLOCKS_QUERY
-  );
-  return allSuperblocksWithBlocksCache;
+  const superblocks = await requestSuperblocks(SUPERBLOCKS_WITH_BLOCKS_QUERY);
+  if (superblocks.length > 0) allSuperblocksWithBlocksCache = superblocks;
+  return superblocks;
 }
 
 export function clearSuperblocksCache(): void {

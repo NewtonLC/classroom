@@ -20,16 +20,10 @@ export type Superblock = {
 
 export type SuperblockWithTitle = Superblock & { title: string };
 
-export type SuperblocksQueryData = {
-  superblocks?: Superblock[];
-};
-
 export type GraphQLResponse<T> = {
   data?: T;
   errors?: unknown;
 };
-
-export type SuperblocksGraphQLResponse = GraphQLResponse<SuperblocksQueryData>;
 
 export type SuperblockDashedNameAndTitle = {
   dashedName: string;

@@ -11,6 +11,14 @@ import { getDashedNamesURLs } from '../../util/legacy/getDashedNamesURLs';
 import { getNonDashedNamesURLs } from '../../util/legacy/getNonDashedNamesURLs';
 import { getSuperBlockJsons } from '../../util/legacy/getSuperBlockJsons';
 
+function mockGraphQLBody(body: unknown) {
+  fetchMock.mockResolvedValue({
+    ok: true,
+    headers: { get: () => 'application/json' },
+    json: async () => body
+  });
+}
+
 describe('GraphQL curriculum adapters', () => {
   const mockGraphQLResponse = {
     data: {
@@ -142,6 +150,42 @@ describe('GraphQL curriculum adapters', () => {
     fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
 
     await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow('fetch failed');
+    await expect(fetchSuperblocksFromGraphQL()).resolves.toHaveLength(3);
+  });
+
+  it('names the changed field when a superblock has an unexpected shape', async () => {
+    mockGraphQLBody({
+      data: {
+        superblocks: [{ dashedName: 42, name: 'Broken', isCertification: true }]
+      }
+    });
+
+    await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
+      'Curriculum GraphQL response has an unexpected shape: superblocks[0].dashedName: Invalid input: expected string, received number'
+    );
+  });
+
+  it('reports a clear error when the response has no superblocks list', async () => {
+    mockGraphQLBody({ data: { superBlocks: [] } });
+
+    await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
+      'Curriculum GraphQL response has an unexpected shape: superblocks:'
+    );
+  });
+
+  it('reports a clear error when the response has no data', async () => {
+    mockGraphQLBody({});
+
+    await expect(fetchAllSuperblocksWithBlocksFromGraphQL()).rejects.toThrow(
+      'Curriculum GraphQL response has an unexpected shape: (root):'
+    );
+  });
+
+  it('does not cache an empty superblocks list', async () => {
+    mockGraphQLBody({ data: { superblocks: [] } });
+    await expect(fetchSuperblocksFromGraphQL()).resolves.toEqual([]);
+
+    mockGraphQLBody(mockGraphQLResponse);
     await expect(fetchSuperblocksFromGraphQL()).resolves.toHaveLength(3);
   });
 

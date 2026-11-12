@@ -37,7 +37,8 @@ export type ChallengeMapQueryData = {
   superblocks: ChallengeMapQuerySuperblock[];
 };
 
+// data is checked with challengeMapQueryDataSchema before it is used.
 export type ChallengeMapGraphQLResponse = {
-  data: ChallengeMapQueryData;
+  data?: unknown;
   errors?: unknown;
 };
