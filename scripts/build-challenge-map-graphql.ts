@@ -30,6 +30,9 @@ import type {
  */
 
 const GRAPHQL_ENDPOINT = 'https://curriculum-db.freecodecamp.org/graphql';
+// This query returns every challenge, so it gets more time than the app's
+// 10 second limit. Without a limit, a stalled server holds CI for ~5 minutes.
+const REQUEST_TIMEOUT_MS = 60_000;
 const OUTPUT_PATH = fileURLToPath(
   new URL('../data/challengeMap.json', import.meta.url)
 );
@@ -59,15 +62,27 @@ async function fetchCurriculumData(): Promise<ChallengeMapQueryData> {
   console.log('🔄 Fetching curriculum from GraphQL API...');
   console.log(`   Endpoint: ${GRAPHQL_ENDPOINT}`);
 
-  const response = await fetch(GRAPHQL_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      query: CHALLENGE_MAP_QUERY
-    })
-  });
+  let response: Response;
+  try {
+    response = await fetch(GRAPHQL_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        query: CHALLENGE_MAP_QUERY
+      }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      throw new Error(
+        `Curriculum GraphQL did not respond within ${REQUEST_TIMEOUT_MS / 1000}s (${GRAPHQL_ENDPOINT})`,
+        { cause: error }
+      );
+    }
+    throw error;
+  }
 
   if (!response.ok) {
     throw new Error(

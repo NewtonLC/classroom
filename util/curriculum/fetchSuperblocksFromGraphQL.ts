@@ -1,5 +1,6 @@
 import {
   CURRICULUM_GRAPHQL_ENDPOINT,
+  CURRICULUM_GRAPHQL_TIMEOUT_MS,
   LEGACY_SUPERBLOCK_DASHED_NAMES,
   INTERVIEW_PREP_SUPERBLOCK_DASHED_NAMES
 } from './constants';
@@ -61,17 +62,27 @@ function removeLegacySuperblocks(
     }));
 }
 
-async function postGraphQLQuery(query: string): Promise<SuperblockWithTitle[]> {
-  const response = await fetch(CURRICULUM_GRAPHQL_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json'
-    },
-    body: JSON.stringify({
-      query
-    })
-  });
+async function requestSuperblocks(query: string): Promise<Superblock[]> {
+  let response: Response;
+  try {
+    response = await fetch(CURRICULUM_GRAPHQL_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({ query }),
+      signal: AbortSignal.timeout(CURRICULUM_GRAPHQL_TIMEOUT_MS)
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      throw new Error(
+        `Curriculum GraphQL did not respond within ${CURRICULUM_GRAPHQL_TIMEOUT_MS / 1000}s (${CURRICULUM_GRAPHQL_ENDPOINT})`,
+        { cause: error }
+      );
+    }
+    throw error;
+  }
 
   if (!response.ok) {
     throw new Error(
@@ -95,9 +106,7 @@ async function postGraphQLQuery(query: string): Promise<SuperblockWithTitle[]> {
     throw new Error(`GraphQL errors: ${JSON.stringify(result.errors)}`);
   }
 
-  const superblocks = result?.data?.superblocks || [];
-
-  return removeLegacySuperblocks(superblocks);
+  return result?.data?.superblocks || [];
 }
 
 export async function fetchSuperblocksFromGraphQL(): Promise<
@@ -107,7 +116,9 @@ export async function fetchSuperblocksFromGraphQL(): Promise<
     return superblocksCache;
   }
 
-  superblocksCache = await postGraphQLQuery(SUPERBLOCKS_QUERY);
+  superblocksCache = removeLegacySuperblocks(
+    await requestSuperblocks(SUPERBLOCKS_QUERY)
+  );
   return superblocksCache;
 }
 
@@ -118,8 +129,8 @@ export async function fetchSuperblocksWithBlocksFromGraphQL(): Promise<
     return superblocksWithBlocksCache;
   }
 
-  superblocksWithBlocksCache = await postGraphQLQuery(
-    SUPERBLOCKS_WITH_BLOCKS_QUERY
+  superblocksWithBlocksCache = removeLegacySuperblocks(
+    await requestSuperblocks(SUPERBLOCKS_WITH_BLOCKS_QUERY)
   );
   return superblocksWithBlocksCache;
 }
@@ -136,33 +147,9 @@ export async function fetchAllSuperblocksWithBlocksFromGraphQL(): Promise<
     return allSuperblocksWithBlocksCache;
   }
 
-  const response = await fetch(CURRICULUM_GRAPHQL_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json'
-    },
-    body: JSON.stringify({ query: SUPERBLOCKS_WITH_BLOCKS_QUERY })
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `GraphQL request failed: ${response.status} ${response.statusText}`
-    );
-  }
-
-  let result: SuperblocksGraphQLResponse;
-  try {
-    result = (await response.json()) as SuperblocksGraphQLResponse;
-  } catch {
-    throw new Error('Invalid JSON returned from curriculum GraphQL endpoint');
-  }
-
-  if (result.errors) {
-    throw new Error(`GraphQL errors: ${JSON.stringify(result.errors)}`);
-  }
-
-  allSuperblocksWithBlocksCache = result?.data?.superblocks || [];
+  allSuperblocksWithBlocksCache = await requestSuperblocks(
+    SUPERBLOCKS_WITH_BLOCKS_QUERY
+  );
   return allSuperblocksWithBlocksCache;
 }
 

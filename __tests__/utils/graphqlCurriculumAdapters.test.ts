@@ -1,7 +1,11 @@
 const fetchMock = vi.fn();
 global.fetch = fetchMock;
 
-import { clearSuperblocksCache } from '../../util/curriculum/fetchSuperblocksFromGraphQL';
+import {
+  clearSuperblocksCache,
+  fetchAllSuperblocksWithBlocksFromGraphQL,
+  fetchSuperblocksFromGraphQL
+} from '../../util/curriculum/fetchSuperblocksFromGraphQL';
 import { getAllTitlesAndDashedNamesSuperblockJSONArray } from '../../util/curriculum/getAllTitlesAndDashedNamesSuperblockJSONArray';
 import { getDashedNamesURLs } from '../../util/legacy/getDashedNamesURLs';
 import { getNonDashedNamesURLs } from '../../util/legacy/getNonDashedNamesURLs';
@@ -109,6 +113,36 @@ describe('GraphQL curriculum adapters', () => {
       'Responsive Web Design',
       'JavaScript Algorithms and Data Structures'
     ]);
+  });
+
+  it('passes a timeout signal to every curriculum request', async () => {
+    await fetchSuperblocksFromGraphQL();
+    await fetchAllSuperblocksWithBlocksFromGraphQL();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, options] of fetchMock.mock.calls) {
+      expect(options.signal).toBeInstanceOf(AbortSignal);
+    }
+  });
+
+  it('reports a clear error when the curriculum request times out', async () => {
+    fetchMock.mockRejectedValue(
+      new DOMException(
+        'The operation was aborted due to timeout',
+        'TimeoutError'
+      )
+    );
+
+    await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
+      'Curriculum GraphQL did not respond within 10s'
+    );
+  });
+
+  it('does not cache a failed request', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+
+    await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow('fetch failed');
+    await expect(fetchSuperblocksFromGraphQL()).resolves.toHaveLength(3);
   });
 
   it('builds legacy-compatible block payload from GraphQL', async () => {
